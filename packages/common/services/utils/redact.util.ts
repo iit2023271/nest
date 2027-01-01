@@ -23,8 +23,8 @@ export type Redactor = (value: unknown) => unknown;
  * Plain objects, arrays, class instances, errors (including `cause`,
  * `AggregateError#errors` and the `error` and `suppressed` of a
  * `SuppressedError`), `Map`s, `Set`s, `Headers`, `URLSearchParams`,
- * `FormData` and `URL`s (their username, password and search params) are
- * traversed.
+ * `FormData` and `URL`s (their username, password, search params and
+ * fragment params) are traversed.
  * Only the objects on the way to a redacted property are copied; the rest is
  * returned as is, and the input is never mutated. A circular reference is
  * replaced with `"[Circular]"` (so the objects on the cycle are copied too). An
@@ -235,7 +235,20 @@ export function createRedactor(
         'searchParams',
         url.searchParams,
       ) as URLSearchParams;
-      if (credentials.length === 0 && searchParams === url.searchParams) {
+      // A fragment holding parameters (`#access_token=...&state=...`, as in
+      // an OAuth callback) is visited as search params are. A plain fragment
+      // (`#top`) has no parameters and is left as it is.
+      const fragmentParams = url.hash.includes('=')
+        ? new URLSearchParams(url.hash.slice(1))
+        : undefined;
+      const hashParams = fragmentParams
+        ? (visitProperty('hash', fragmentParams) as URLSearchParams)
+        : undefined;
+      if (
+        credentials.length === 0 &&
+        searchParams === url.searchParams &&
+        hashParams === fragmentParams
+      ) {
         return url;
       }
       const copy = new URL(url.href);
@@ -244,6 +257,9 @@ export function createRedactor(
       }
       if (searchParams !== url.searchParams) {
         copy.search = searchParams.toString();
+      }
+      if (hashParams !== fragmentParams) {
+        copy.hash = hashParams!.toString();
       }
       return copy;
     };

@@ -361,6 +361,40 @@ describe('createRedactor', () => {
       expect(redacted.searchParams.get('token')).toBe('[REDACTED]');
     });
 
+    it('should redact the fragment params of a url', () => {
+      const url = new URL(
+        'https://example.com/callback#access_token=abc&state=xyz',
+      );
+
+      const redacted = redact(['access_token'], { url }) as { url: URL };
+
+      expect(redacted.url).toBeInstanceOf(URL);
+      expect(redacted.url.hash).toBe('#access_token=%5BREDACTED%5D&state=xyz');
+      expect(redacted.url.href).not.toContain('abc');
+      expect(url.hash).toBe('#access_token=abc&state=xyz');
+    });
+
+    it('should match dotted paths through its fragment params', () => {
+      const url = new URL('https://example.com/callback#token=abc');
+
+      const redacted = redact(['hash.token'], url) as URL;
+
+      expect(redacted.hash).toBe('#token=%5BREDACTED%5D');
+    });
+
+    it('should leave a plain fragment as it is', () => {
+      const url = new URL('https://example.com/page#top');
+
+      expect(redact(['token'], url)).toBe(url);
+
+      const redacted = redact(
+        ['token'],
+        new URL('https://example.com/?token=abc#top'),
+      ) as URL;
+
+      expect(redacted.hash).toBe('#top');
+    });
+
     it('should not add credentials a url does not have', () => {
       const url = new URL('https://example.com/?token=abc');
 
